@@ -6,19 +6,28 @@ import { useState, useRef, useCallback } from 'react';
 import ReactFlow, { Controls, Background, MiniMap } from 'reactflow';
 import { useStore } from './store';
 import { shallow } from 'zustand/shallow';
-import { InputNode } from './nodes/inputNode';
-import { LLMNode } from './nodes/llmNode';
-import { OutputNode } from './nodes/outputNode';
-import { TextNode } from './nodes/textNode';
+import {
+  NODE_REGISTRY,
+  BaseNodeRenderer,
+  buildNodeData,
+  isRegisteredNodeType,
+  TextNode,
+} from './nodes';
 
 import 'reactflow/dist/style.css';
 
 const gridSize = 20;
 const proOptions = { hideAttribution: true };
+
 const nodeTypes = {
-  customInput: InputNode,
-  llm: LLMNode,
-  customOutput: OutputNode,
+  ...Object.fromEntries(
+    Object.entries(NODE_REGISTRY)
+      .filter(([type]) => type !== 'text')
+      .map(([type, config]) => [
+        type,
+        (props) => <BaseNodeRenderer {...props} config={config} />,
+      ])
+  ),
   text: TextNode,
 };
 
@@ -45,11 +54,6 @@ export const PipelineUI = () => {
       onConnect
     } = useStore(selector, shallow);
 
-    const getInitNodeData = (nodeID, type) => {
-      let nodeData = { id: nodeID, nodeType: `${type}` };
-      return nodeData;
-    }
-
     const onDrop = useCallback(
         (event) => {
           event.preventDefault();
@@ -59,8 +63,7 @@ export const PipelineUI = () => {
             const appData = JSON.parse(event.dataTransfer.getData('application/reactflow'));
             const type = appData?.nodeType;
       
-            // check if the dropped element is valid
-            if (typeof type === 'undefined' || !type) {
+            if (typeof type === 'undefined' || !type || !isRegisteredNodeType(type)) {
               return;
             }
       
@@ -74,13 +77,13 @@ export const PipelineUI = () => {
               id: nodeID,
               type,
               position,
-              data: getInitNodeData(nodeID, type),
+              data: buildNodeData(nodeID, type),
             };
       
             addNode(newNode);
           }
         },
-        [reactFlowInstance]
+        [reactFlowInstance, getNodeID, addNode]
     );
 
     const onDragOver = useCallback((event) => {
@@ -90,7 +93,7 @@ export const PipelineUI = () => {
 
     return (
         <>
-        <div ref={reactFlowWrapper} style={{width: '100wv', height: '70vh'}}>
+        <div ref={reactFlowWrapper} style={{ width: '100%', height: '100%', flex: 1, position: 'relative' }}>
             <ReactFlow
                 nodes={nodes}
                 edges={edges}
@@ -104,8 +107,9 @@ export const PipelineUI = () => {
                 proOptions={proOptions}
                 snapGrid={[gridSize, gridSize]}
                 connectionLineType='smoothstep'
+                connectionLineStyle={{ stroke: '#8b5cf6', strokeWidth: 2.5 }}
             >
-                <Background color="#aaa" gap={gridSize} />
+                <Background variant="dots" gap={24} size={1.5} color="#27303f" />
                 <Controls />
                 <MiniMap />
             </ReactFlow>
